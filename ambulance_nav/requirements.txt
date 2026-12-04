@@ -1,0 +1,14 @@
+# Core (required for every mode)
+streamlit>=1.30
+networkx>=3.0
+matplotlib>=3.7
+pandas>=2.0
+plotly>=5.18
+
+# Real Map Mode (optional at import time, required only for map features)
+osmnx>=1.9
+geopy>=2.4
+folium>=0.15
+streamlit-folium>=0.15
+
+# Note: heapq and unittest are part of the Python standard library.

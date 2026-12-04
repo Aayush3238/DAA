@@ -1,0 +1,25 @@
+algorithm,nodes,edges,avg_time_ms,min_time_ms,avg_nodes_explored,status
+Dijkstra,10,19,0.0462,0.0436,8.0,ok
+Bellman-Ford,10,19,0.1007,0.0917,9.0,ok
+A* Search,10,19,0.1019,0.0458,4.0,ok
+Floyd-Warshall,10,19,0.5573,0.4454,10.0,ok
+Dijkstra,50,133,0.5635,0.5596,43.0,ok
+Bellman-Ford,50,133,1.8235,0.8939,49.0,ok
+A* Search,50,133,0.3049,0.2609,25.0,ok
+Floyd-Warshall,50,133,121.0783,103.8578,50.0,ok
+Dijkstra,100,283,0.4777,0.4405,62.0,ok
+Bellman-Ford,100,283,1.2052,1.1131,99.0,ok
+A* Search,100,283,0.1898,0.184,12.0,ok
+Floyd-Warshall,100,283,496.2304,327.1068,100.0,ok
+Dijkstra,200,614,0.0742,0.073,6.0,ok
+Bellman-Ford,200,614,4.1405,3.6053,199.0,ok
+A* Search,200,614,0.0421,0.0405,2.0,ok
+Floyd-Warshall,200,614,2007.8927,1959.7525,200.0,ok
+Dijkstra,500,1463,0.7006,0.662,72.0,ok
+Bellman-Ford,500,1463,21.3502,10.333,499.0,ok
+A* Search,500,1463,0.1893,0.1876,9.0,ok
+Floyd-Warshall,500,1463,,,,skipped (> 200 nodes)
+Dijkstra,1000,3031,6.6884,5.4949,545.0,ok
+Bellman-Ford,1000,3031,18.6745,17.2752,999.0,ok
+A* Search,1000,3031,2.8199,2.4713,137.0,ok
+Floyd-Warshall,1000,3031,,,,skipped (> 200 nodes)

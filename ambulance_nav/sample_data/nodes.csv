@@ -1,0 +1,19 @@
+name,x,y,is_hospital
+Ambulance Station,0.0,0.0,False
+Hospital A,8.0,6.0,True
+Hospital B,14.0,1.0,True
+Hospital C,4.0,12.0,True
+Market,3.0,4.0,False
+Station Road,5.0,1.0,False
+Central Park,6.0,8.0,False
+School,10.0,10.0,False
+Railway Station,12.0,3.0,False
+Mall,16.0,7.0,False
+Lake View,2.0,10.0,False
+Industrial Area,9.0,2.0,False
+Bus Stand,7.0,3.0,False
+University,15.0,12.0,False
+Residential Area,1.0,6.0,False
+Bridge,11.0,6.0,False
+Civic Center,8.0,11.0,False
+Outpost,17.0,3.0,False

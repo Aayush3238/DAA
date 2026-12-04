@@ -1,0 +1,34 @@
+from,to,distance_km,traffic_factor
+Station Road,Ambulance Station,5.1,1.0
+Ambulance Station,Market,5.0,1.3
+Residential Area,Ambulance Station,6.08,1.0
+Station Road,Bus Stand,2.83,1.2
+Industrial Area,Station Road,4.12,1.4
+Hospital B,Station Road,9.0,1.0
+Central Park,Market,5.0,1.2
+Bus Stand,Market,4.12,1.1
+Residential Area,Market,2.83,1.0
+Lake View,Market,6.08,1.3
+Lake View,Residential Area,4.12,1.0
+Hospital C,Lake View,2.83,1.0
+Central Park,Lake View,4.47,1.5
+Central Park,Hospital A,2.83,1.1
+Central Park,Civic Center,3.61,1.0
+Central Park,School,4.47,1.2
+Industrial Area,Bus Stand,2.24,1.6
+Hospital A,Bus Stand,3.16,1.2
+Industrial Area,Hospital B,5.1,1.3
+Industrial Area,Bridge,4.47,1.4
+Bridge,Hospital A,3.0,1.0
+Hospital A,School,4.47,1.0
+Hospital A,Civic Center,5.0,1.1
+Bridge,Railway Station,3.16,1.2
+Bridge,Mall,5.1,1.3
+Hospital B,Railway Station,2.83,1.1
+Outpost,Railway Station,5.0,1.0
+University,Mall,5.1,1.2
+Outpost,Mall,4.12,1.0
+University,School,5.39,1.0
+School,Civic Center,2.24,1.0
+Hospital C,Civic Center,4.12,1.2
+Hospital B,Outpost,3.61,1.0
