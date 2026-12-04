@@ -118,7 +118,7 @@ def render_home() -> None:
         <div class="team-grid">
           <div class="team-card">
             <div class="team-avatar">AK</div>
-            <div class="team-name">AAyush Kumar</div>
+            <div class="team-name">Aayush Kumar</div>
             <div class="team-role">Team Member</div>
             <div class="team-roll">08514802724</div>
           </div>
