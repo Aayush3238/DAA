@@ -93,7 +93,7 @@ The same validation rules apply. Real example files live in `sample_data/`.
 - **Fastest time:** travel time in hours = `distance_km × traffic_factor /
   speed_kmh`; traffic_factor ≥ 1 means congestion. Displayed cost is minutes.
 - A road can be blocked from the sidebar; all algorithms then skip that road
-  and a detour is recomputed. Selecting **Nearest hospital** runs a single
+  and a detour is recomputed. Selecting the **Nearest hospital** runs a single
   Dijkstra from the ambulance and compares the final distances of all
   hospitals.
 
