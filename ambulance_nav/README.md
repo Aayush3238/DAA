@@ -105,9 +105,3 @@ The same validation rules apply. Real example files live in `sample_data/`.
 | Bellman-Ford | O(V·E) | O(V) | Comparison; handles negative edges |
 | A* | O((V+E) log V), often fewer nodes | O(V) | Comparison; Euclidean heuristic |
 | Floyd-Warshall | O(V³) | O(V²) | All-pairs comparison, small graphs only |
-
-## 6. Notes for viva preparation
-
-Every function in `algorithms.py` and `graph_utils.py` has a docstring with its
-purpose and complexity. `report/` contains the report draft, slide outline,
-viva questions, saved benchmark CSV and runtime charts.
