@@ -21,7 +21,6 @@ from typing import Optional
 import pandas as pd
 import streamlit as st
 
-import benchmark
 from algorithms import (
     ALGORITHM_INFO,
     DIJKSTRA_PSEUDOCODE,
@@ -700,6 +699,10 @@ with tab2:
 
 # ------------------------------- Tab 3 -------------------------------------
 with tab3:
+    # Imported here so the home page and Emergency Dispatch load without pandas'
+    # plotting stack being initialised (matplotlib is relatively slow to import).
+    import benchmark
+
     st.header("Performance Analysis")
     st.caption(
         "Average runtime over several runs for growing random graphs, measured "
