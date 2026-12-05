@@ -4,10 +4,11 @@ app.py
 Streamlit UI for the "Intelligent Ambulance Navigation and Route Optimization
 System".
 
-Sidebar: pick a data source (manual table / CSV / live OpenStreetMap), choose
-start, destination, algorithm, mode and blocked roads.
-Main area: four tabs - Route Finder, Algorithm Comparison, Performance
-Analysis and Complexity and Theory.
+Sidebar: pick a data source (manual table / CSV / live OpenStreetMap).
+The first tab, Emergency Dispatch, is the primary feature: one Dijkstra run
+finds the nearest hospital from the ambulance's current location. The other
+tabs provide supporting algorithm comparison, benchmarks, theory and data
+explanations.
 
 All route logic lives in algorithms.py; this file only drives the UI.
 """
@@ -91,6 +92,23 @@ APP_CSS = """
     background: #f8fbff; border: 1px solid #dce8f7; border-left: 4px solid #0b3d91;
     border-radius: 10px; padding: 0.9rem 1.1rem; margin: 0.8rem 0 1rem;
     color: #334155; line-height: 1.6;
+  }
+  .go-to {
+    background: linear-gradient(120deg, #0b3d91, #1e6fd9);
+    color: #fff; padding: 1.1rem 1.4rem; border-radius: 14px;
+    font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em;
+    box-shadow: 0 6px 20px rgba(11, 61, 145, 0.22); margin: 0.7rem 0 1rem;
+  }
+  .go-to small { display: block; font-size: 0.85rem; font-weight: 500; opacity: 0.85; }
+  .route-line {
+    background: #fff; border: 1px solid #e3e8f0; border-radius: 10px;
+    padding: 0.8rem 1rem; font-family: ui-monospace, Consolas, monospace;
+    color: #10243e; margin: 0.6rem 0;
+  }
+  .detour-box {
+    background: #fff7ed; border: 1px solid #fed7aa; border-left: 4px solid #e8562a;
+    border-radius: 10px; padding: 0.9rem 1.1rem; margin: 0.9rem 0;
+    color: #7c2d12; line-height: 1.6;
   }
   .stMetric {
     background: #fff; border: 1px solid #e3e8f0; border-radius: 12px;
@@ -196,11 +214,13 @@ with st.expander("How to use this app (30-second guide)"):
     st.markdown(
         "1. Pick a **Data Source** in the sidebar: editable manual tables, CSV "
         "upload, or a live OpenStreetMap area.\n"
-        "2. Choose the **start**, the **destination** (or *Nearest hospital*), "
-        "an **algorithm** and whether to optimise distance or time.\n"
-        "3. Optionally **block a road** to see the ambulance take a detour.\n"
-        "4. Open the **About & Sample Data** tab to see exactly which locations "
-        "and roads were used and how the costs are calculated."
+        "2. In **Emergency Dispatch**, choose the ambulance's current location "
+        "and whether to optimise time or distance, then press *Find Nearest "
+        "Hospital*.\n"
+        "3. Optionally **block a road** there to see the original route, the "
+        "detour and any change of destination.\n"
+        "4. The other tabs compare algorithms, show benchmarks and explain the "
+        "sample data and theory."
     )
 
 
@@ -249,6 +269,60 @@ def show_cost(cost: float, mode: str) -> str:
     return f"{cost:.2f} km" if mode == "distance" else f"{cost * 60:.2f} min"
 
 
+def path_metrics(g: Graph, path) -> tuple[float, float]:
+    """Return (km, minutes) for a path using the graph's edge data (O(path))."""
+    if len(path) < 2:
+        return 0.0, 0.0
+    km = sum(
+        g.edges[frozenset((u, v))]["distance_km"]
+        for u, v in zip(path, path[1:])
+    )
+    minutes = sum(g.edge_cost(u, v, "time") for u, v in zip(path, path[1:])) * 60.0
+    return km, minutes
+
+
+def path_from_previous(prev: dict, source: str, target: str) -> list[str]:
+    """Rebuild a route from Dijkstra's predecessor links (O(path length))."""
+    path = [target]
+    seen: set = set()
+    while path[-1] != source:
+        node = path[-1]
+        if node in seen:
+            return []
+        seen.add(node)
+        parent = prev.get(node)
+        if parent is None:
+            return []
+        path.append(parent)
+    path.reverse()
+    return path
+
+
+def hospital_ranking(g: Graph, source: str, mode: str, result: dict) -> pd.DataFrame:
+    """Rank every hospital by the cost from ONE Dijkstra run (O(H · path))."""
+    rows = []
+    for hospital in g.hospitals:
+        cost = result["distances"].get(hospital, float("inf"))
+        if cost == float("inf"):
+            rows.append({
+                "Hospital": hospital, "Distance (km)": "Unreachable",
+                "Time (min)": "Unreachable", "Route": "—",
+                "_cost": float("inf"),
+            })
+            continue
+        path = path_from_previous(result["prev"], source, hospital)
+        km, minutes = path_metrics(g, path)
+        rows.append({
+            "Hospital": hospital,
+            "Distance (km)": round(km, 2),
+            "Time (min)": round(minutes, 1),
+            "Route": " → ".join(path),
+            "_cost": cost,
+        })
+    table = pd.DataFrame(rows).sort_values("_cost").drop(columns="_cost")
+    return table.reset_index(drop=True)
+
+
 # ---------------------------------------------------------------------------
 # Sidebar - data source
 # ---------------------------------------------------------------------------
@@ -267,12 +341,6 @@ graph: Optional[Graph] = None
 errors: list[str] = []
 info: dict = {}
 is_map = False
-# Defaults keep the tabs safe while a map is still downloading (or unavailable).
-mode = "distance"
-algorithm = "Dijkstra"
-start = None
-target = None
-blocked: set = set()
 
 if source == "Manual Entry":
     with st.sidebar.expander("Build / edit the city", expanded=True):
@@ -400,80 +468,10 @@ if errors:
 
 
 # ---------------------------------------------------------------------------
-# Sidebar - route controls
-# ---------------------------------------------------------------------------
-result = None
-route_exec_ms = 0.0
-
-if graph is not None and len(graph.nodes) > 0:
-    locations = list(graph.nodes)
-    default_start = graph.start_node if graph.start_node in locations else locations[0]
-    start = st.sidebar.selectbox(
-        "Start location", locations,
-        index=locations.index(default_start), key="start_select",
-    )
-
-    if is_map and info.get("hospitals"):
-        hospital_options = ["Nearest hospital"] + [h["name"] for h in info["hospitals"]]
-        dest_choice = st.sidebar.selectbox("Destination", hospital_options)
-        target = (
-            None if dest_choice == "Nearest hospital"
-            else next(h["node"] for h in info["hospitals"] if h["name"] == dest_choice)
-        )
-    else:
-        dest_choice = st.sidebar.selectbox(
-            "Destination", ["Nearest hospital"] + locations
-        )
-        target = None if dest_choice == "Nearest hospital" else dest_choice
-
-    algorithm_options = (
-        ["Dijkstra", "Bellman-Ford", "A* Search"] if is_map
-        else list(ALGORITHM_INFO.keys())
-    )
-    algorithm = st.sidebar.selectbox("Algorithm", algorithm_options)
-    mode_label = st.sidebar.radio("Optimise for", ["Shortest distance", "Fastest time"])
-    mode = "distance" if mode_label == "Shortest distance" else "time"
-
-    road_options = {
-        f"{u} ↔ {v}": frozenset((u, v)) for u, v in (tuple(k) for k in graph.edges)
-    }
-    chosen_roads = st.sidebar.multiselect(
-        "Blocked roads (recomputes a detour)", options=list(road_options.keys())
-    )
-    blocked = {road_options[label] for label in chosen_roads}
-    if blocked:
-        st.sidebar.caption(f"{len(blocked)} road(s) blocked.")
-
-    run = st.sidebar.button("Run route", type="primary", width="stretch")
-
-    signature = (
-        id(graph), start, dest_choice, algorithm, mode,
-        tuple(sorted(tuple(sorted(k)) for k in blocked)),
-    )
-    if run or st.session_state.get("route_signature") != signature:
-        t0 = time.perf_counter()
-        if target is None:
-            result = nearest_hospital(graph, start, mode, blocked)
-        else:
-            result = run_algorithm(algorithm, graph, start, target, mode, blocked)
-        route_exec_ms = (time.perf_counter() - t0) * 1000.0
-        stored = dict(result)
-        stored["exec_ms"] = route_exec_ms
-        st.session_state["route_result"] = stored
-        st.session_state["route_signature"] = signature
-    else:
-        stored = st.session_state.get("route_result", {})
-        result = stored
-        route_exec_ms = stored.get("exec_ms", 0.0)
-else:
-    st.info("Choose a valid data source in the sidebar to begin.")
-
-
-# ---------------------------------------------------------------------------
 # Tabs
 # ---------------------------------------------------------------------------
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "🧭 Route Finder",
+    "🚨 Emergency Dispatch",
     "⚖️ Algorithm Comparison",
     "📈 Performance Analysis",
     "📚 Complexity and Theory",
@@ -483,58 +481,186 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
 
 # ------------------------------- Tab 1 -------------------------------------
 with tab1:
-    st.header("Route Finder")
-    if result is None or not result.get("found"):
-        if result and result.get("note"):
-            st.warning(result["note"])
-        elif result is None:
-            st.info("No route has been computed yet.")
+    st.header("Emergency Dispatch")
+    st.markdown(
+        """
+        <div class="info-box">
+          <strong>Primary feature:</strong> from the ambulance's current location,
+          one Dijkstra search finds the best route to the <em>nearest hospital</em>.
+          Choose a mode below and press the button — the answer appears instantly.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if graph is None or len(graph.nodes) == 0:
+        st.warning("Choose a valid data source in the sidebar to begin.")
     else:
-        path = result["path"]
-        distance_km = sum(
-            graph.edges[frozenset((u, v))]["distance_km"]
-            for u, v in zip(path, path[1:])
-        )
-        time_min = sum(
-            graph.edge_cost(u, v, "time") for u, v in zip(path, path[1:])
-        ) * 60.0
+        locations = list(graph.nodes)
+        default_start = graph.start_node if graph.start_node in locations else locations[0]
 
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Path cost", show_cost(result["cost"], mode))
-        c2.metric("Total distance", f"{distance_km:.2f} km")
-        c3.metric("Estimated time", f"{time_min:.1f} min")
-        c4.metric("Execution time", f"{route_exec_ms:.3f} ms")
-        st.markdown("**Route:** " + " → ".join(path))
+        left, right = st.columns([2, 1])
+        with left:
+            ambulance = st.selectbox(
+                "Ambulance's current location", locations,
+                index=locations.index(default_start), key="dispatch_start",
+            )
+        with right:
+            mode_label = st.radio(
+                "Optimise for", ["Fastest time", "Shortest distance"],
+                horizontal=True, key="dispatch_mode",
+            )
+        mode = "time" if mode_label == "Fastest time" else "distance"
         st.caption(
-            f"Algorithm: {algorithm} | "
-            f"Nodes explored: {result['nodes_explored']} | "
-            f"Roads in path: {len(path) - 1}"
+            "Algorithm used: **Dijkstra with a min-heap** (one run for all "
+            "hospitals). See the *Complexity and Theory* tab for why."
         )
-        if result.get("note") and "Nearest hospital" in result["note"]:
-            st.success(result["note"])
 
-        st.subheader("Network and highlighted route")
-        try:
-            if is_map:
-                from streamlit_folium import st_folium
-                fmap = folium_map(graph, path, info.get("centre"))
-                st_folium(fmap, width=750, height=520)
-            else:
-                st.pyplot(draw_graph(graph, path))
-        except ImportError:
-            st.warning("streamlit-folium not installed - showing a coordinate plot.")
-            st.pyplot(draw_graph(graph, path))
+        st.markdown("**Block a road** (the route recomputes automatically)")
+        road_options = {
+            f"{u} ↔ {v}": frozenset((u, v))
+            for key in graph.edges for u, v in [tuple(key)]
+        }
+        blocked_state = {
+            key for key in st.session_state.get("dispatch_blocked", set())
+            if key in set(road_options.values())
+        }
+        st.session_state["dispatch_blocked"] = blocked_state
+        selected_road = st.selectbox("Select a road", options=list(road_options.keys()))
+        b1, b2, b3 = st.columns(3)
+        if b1.button("Block road", width="stretch"):
+            blocked_state.add(road_options[selected_road])
+            st.session_state["dispatch_blocked"] = blocked_state
+            st.rerun()
+        if b2.button("Unblock road", width="stretch"):
+            blocked_state.discard(road_options[selected_road])
+            st.session_state["dispatch_blocked"] = blocked_state
+            st.rerun()
+        if b3.button("Clear all", width="stretch"):
+            st.session_state["dispatch_blocked"] = set()
+            st.rerun()
+        if blocked_state:
+            active_labels = [
+                label for label, key in road_options.items() if key in blocked_state
+            ]
+            st.caption("Blocked: " + ", ".join(active_labels))
+
+        find = st.button("Find Nearest Hospital", type="primary", width="stretch")
+        signature = (
+            id(graph), ambulance, mode,
+            tuple(sorted(tuple(sorted(k)) for k in blocked_state)),
+        )
+        if find or st.session_state.get("dispatch_signature") != signature:
+            t0 = time.perf_counter()
+            baseline = nearest_hospital(graph, ambulance, mode, set())
+            current = nearest_hospital(graph, ambulance, mode, blocked_state)
+            exec_ms = (time.perf_counter() - t0) * 1000.0
+            st.session_state["dispatch_result"] = {
+                "baseline": baseline, "current": current, "exec_ms": exec_ms,
+            }
+            st.session_state["dispatch_signature"] = signature
+
+        data = st.session_state.get("dispatch_result", {})
+        current = data.get("current")
+        baseline = data.get("baseline")
+        exec_ms = data.get("exec_ms", 0.0)
+
+        if current is None:
+            st.info("Press **Find Nearest Hospital** to see the dispatch plan.")
+        elif not current.get("found"):
+            st.warning(current.get("note", "No hospital is reachable."))
+        else:
+            chosen = current["path"][-1]
+            route = current["path"]
+            km, minutes = path_metrics(graph, route)
+            st.markdown(
+                f'<div class="go-to">Go to: {chosen}'
+                f'<small>Nearest hospital by {mode_label.lower()}</small></div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                f'<div class="route-line">{" → ".join(route)}</div>',
+                unsafe_allow_html=True,
+            )
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Total distance", f"{km:.2f} km")
+            m2.metric("Estimated time", f"{minutes:.1f} min")
+            m3.metric("Nodes explored", current["nodes_explored"])
+            m4.metric("Execution time", f"{exec_ms:.3f} ms")
+
+            if blocked_state and baseline and baseline.get("found"):
+                original_hospital = baseline["path"][-1]
+                original_km, original_min = path_metrics(graph, baseline["path"])
+                change = (
+                    f"**Detour changes destination from {original_hospital} "
+                    f"to {chosen}.**"
+                    if original_hospital != chosen
+                    else f"The destination stays **{chosen}**, but the route changes."
+                )
+                st.markdown(
+                    f"""
+                    <div class="detour-box">
+                      <strong>Original route (no blockage):</strong>
+                      {" → ".join(baseline['path'])}<br>
+                      <strong>Detour now:</strong> {" → ".join(route)}<br>
+                      Extra distance: <strong>{km - original_km:+.2f} km</strong> ·
+                      Extra time: <strong>{minutes - original_min:+.1f} min</strong>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                st.markdown(change)
+
+            st.subheader("Route on the map")
+            try:
+                if is_map:
+                    from streamlit_folium import st_folium
+                    fmap = folium_map(graph, route, info.get("centre"), chosen)
+                    st_folium(fmap, width=750, height=520)
+                else:
+                    st.pyplot(draw_graph(graph, route, chosen=chosen))
+            except ImportError:
+                st.warning("streamlit-folium not installed - showing a coordinate plot.")
+                st.pyplot(draw_graph(graph, route, chosen=chosen))
+
+            st.subheader("All hospitals ranked by your chosen mode")
+
+            def highlight_chosen(row):
+                colour = "#fff0f0" if row["Hospital"] == chosen else ""
+                return [f"background-color: {colour}"] * len(row) if colour else [""] * len(row)
+
+            ranking = hospital_ranking(graph, ambulance, mode, current)
+            st.dataframe(ranking.style.apply(highlight_chosen, axis=1), width="stretch")
 
 
 # ------------------------------- Tab 2 -------------------------------------
 with tab2:
     st.header("Algorithm Comparison")
     st.caption(
-        "All algorithms solve the same source/destination pair on the same graph. "
-        "Floyd-Warshall is skipped in Real Map Mode because it is O(V³)."
+        "Supporting analysis: all algorithms solve the same source/destination "
+        "pair on the same graph. Floyd-Warshall is skipped in Real Map Mode "
+        "because it is O(V³)."
     )
-    if st.button("Run all algorithms", width="stretch"):
-        if graph is not None and result is not None and result.get("found"):
+    if graph is None or len(graph.nodes) == 0:
+        st.warning("Choose a valid data source in the sidebar to begin.")
+    else:
+        locations = list(graph.nodes)
+        fallback_start = graph.start_node if graph.start_node in locations else locations[0]
+        c1, c2, c3 = st.columns([2, 2, 1])
+        cmp_start = c1.selectbox(
+            "Source", locations,
+            index=locations.index(fallback_start), key="cmp_start",
+        )
+        cmp_dest = c2.selectbox(
+            "Destination", ["Nearest hospital"] + locations, key="cmp_dest",
+        )
+        cmp_mode_label = c3.radio(
+            "Mode", ["Shortest distance", "Fastest time"], key="cmp_mode",
+        )
+        cmp_mode = "distance" if cmp_mode_label == "Shortest distance" else "time"
+
+        if st.button("Run all algorithms", width="stretch"):
+            target = None if cmp_dest == "Nearest hospital" else cmp_dest
             names = (
                 ["Dijkstra", "Bellman-Ford", "A* Search"] if is_map
                 else list(ALGORITHM_INFO.keys())
@@ -543,8 +669,8 @@ with tab2:
             for name in names:
                 t0 = time.perf_counter()
                 r = (
-                    nearest_hospital(graph, start, mode, blocked) if target is None
-                    else run_algorithm(name, graph, start, target, mode, blocked)
+                    nearest_hospital(graph, cmp_start, cmp_mode) if target is None
+                    else run_algorithm(name, graph, cmp_start, target, cmp_mode)
                 )
                 elapsed = (time.perf_counter() - t0) * 1000.0
                 rows.append({
@@ -556,11 +682,11 @@ with tab2:
                     "Status": "ok" if r["found"] else r["note"],
                 })
             st.session_state["comparison"] = pd.DataFrame(rows)
-        else:
-            st.warning("Compute a valid route in the sidebar first.")
+            st.session_state["comparison_mode"] = cmp_mode
+
     if "comparison" in st.session_state:
         table = st.session_state["comparison"].copy()
-        if mode == "time":
+        if st.session_state.get("comparison_mode") == "time":
             table["Path cost"] = table["Path cost"].apply(
                 lambda c: None if pd.isna(c) else round(c * 60, 3)
             )
@@ -707,7 +833,7 @@ with tab5:
     st.caption(
         "Travel time (hours) = distance_km × traffic_factor / speed_kmh, so the "
         "time-minimising route can differ from the km-minimising route. A road "
-        "blocked in the sidebar is skipped by every algorithm."
+        "blocked in Emergency Dispatch is skipped by every algorithm."
     )
 
     st.subheader("4. Other input options")

@@ -587,7 +587,12 @@ def snap_point_to_graph(g: Graph, lat: float, lon: float) -> Optional[str]:
 # ---------------------------------------------------------------------------
 # 5. Drawing helpers (networkx/matplotlib ONLY for visualisation)
 # ---------------------------------------------------------------------------
-def draw_graph(g: Graph, path: Optional[Sequence[str]] = None, mode: str = "distance"):
+def draw_graph(
+    g: Graph,
+    path: Optional[Sequence[str]] = None,
+    mode: str = "distance",
+    chosen: Optional[str] = None,
+):
     """Return a matplotlib figure of the graph with the route in red.
 
     networkx is used only for layout/drawing here - never for path finding.
@@ -629,6 +634,18 @@ def draw_graph(g: Graph, path: Optional[Sequence[str]] = None, mode: str = "dist
             nx.draw_networkx_nodes(
                 nxg, pos, nodelist=[path[-1]], node_color="#d62728", ax=ax,
             )
+        if chosen and chosen in nxg:               # make the picked hospital obvious
+            cx, cy = pos[chosen]
+            nx.draw_networkx_nodes(
+                nxg, pos, nodelist=[chosen], node_color="#e6550d",
+                node_shape="*", node_size=520, ax=ax,
+                edgecolors="darkred", linewidths=1.5,
+            )
+            ax.annotate(
+                "Selected hospital", xy=(cx, cy), xytext=(10, 10),
+                textcoords="offset points", fontsize=8, color="darkred",
+                fontweight="bold",
+            )
         route_edges = list(zip(path, path[1:]))
         nx.draw_networkx_edges(nxg, pos, edgelist=route_edges,
                                edge_color="red", width=3, ax=ax)
@@ -640,7 +657,7 @@ def draw_graph(g: Graph, path: Optional[Sequence[str]] = None, mode: str = "dist
 
 
 def folium_map(g: Graph, path: Optional[Sequence[str]] = None,
-               centre=None):
+               centre=None, chosen: Optional[str] = None):
     """Return a folium map with the route highlighted (O(V + E))."""
     import folium
 
@@ -669,7 +686,11 @@ def folium_map(g: Graph, path: Optional[Sequence[str]] = None,
             folium.PolyLine(points, color="red", weight=5, opacity=0.9,
                             tooltip="Ambulance route").add_to(fmap)
             folium.Marker(points[0], icon=folium.Icon(color="green"),
-                          tooltip="Start").add_to(fmap)
-            folium.Marker(points[-1], icon=folium.Icon(color="red"),
-                          tooltip="Hospital").add_to(fmap)
+                          tooltip="Ambulance").add_to(fmap)
+            end_name = chosen or (path[-1] if path else "Hospital")
+            folium.Marker(
+                points[-1],
+                icon=folium.Icon(color="red", icon="star", prefix="glyphicon"),
+                tooltip=f"Selected hospital: {end_name}",
+            ).add_to(fmap)
     return fmap

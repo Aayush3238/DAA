@@ -1,80 +1,100 @@
 # Likely Viva Questions and Short Answers
 
-1. **What is the goal of your project?**
-   To find the shortest and fastest ambulance route to a hospital using
-   graph shortest-path algorithms implemented manually.
+**Primary feature:** the first tab, *Emergency Dispatch*, sends an ambulance to
+the nearest hospital. The other tabs are supporting analysis.
 
-2. **How did you represent the graph in memory?**
-   An adjacency list: `Graph.nodes` maps a name to its attributes (x, y,
-   is_hospital) and `Graph.adj[u]` maps each neighbour `v` to the road
-   attributes (distance_km, traffic_factor, speed_kmh).
+1. **What is the primary goal of your project?**
+   To take the ambulance's current location and, with **one Dijkstra run**,
+   choose the hospital with the minimum cost (fastest time by default, or
+   shortest distance), then display the route and explain the choice.
 
-3. **Why use an adjacency list instead of an adjacency matrix?**
-   Road networks are sparse (few roads per location). A list uses O(V + E)
-   memory and iterates only existing roads; a matrix always uses O(V²).
+2. **What exactly does the Emergency Dispatch tab show?**
+   Ambulance location selector, time/distance toggle, a *Find Nearest Hospital*
+   button, a big "Go to: &lt;Hospital&gt;" answer, the route as text, distance in
+   km, time in minutes, a highlighted graph/map and a ranked table of every
+   hospital.
 
-4. **Why is Dijkstra suitable here?**
-   All edge weights (km or time) are non-negative. Dijkstra requires exactly
-   that, and with a min-heap runs in O((V+E) log V), the best general choice.
+3. **How do you find the nearest hospital without running Dijkstra once per
+   hospital?**
+   Run Dijkstra from the ambulance with no fixed target. When it finishes,
+   `dist[]` holds the best cost to every node. Take the minimum over hospital
+   nodes. Cost: one O((V+E) log V) run, not H runs.
 
-5. **Why does Dijkstra fail with negative weights?**
-   Once a node is settled, its distance is assumed final. A later negative edge
-   could reduce it, breaking that assumption and giving a wrong answer.
+4. **How do you rank all hospitals from that single run?**
+   The same result keeps `dist` and predecessor links. For each hospital we
+   read its cost, rebuild its route, compute km and minutes, sort ascending and
+   highlight the chosen row; unreachable hospitals are marked "Unreachable".
 
-6. **Heap vs array in Dijkstra — complexity difference?**
-   Extract-min and insert are O(log V) with a binary heap → O((V+E) log V).
-   Scanning an array is O(V) per extraction → O(V²).
+5. **Why is "Fastest time" the default mode?**
+   In an emergency, arrival time matters more than distance. Time per road is
+   `distance_km × traffic_factor / speed_kmh`, so congestion is included.
 
-7. **How do you handle stale entries in the heap?**
-   A `visited`/settled set: when a node is popped for the second time we skip it.
-   We also break early when the target is settled.
+6. **What happens when a road is blocked?**
+   Emergency Dispatch stores the road as a canonical `frozenset({u,v})`,
+   reruns the search and shows the original route, the detour, the extra km and
+   minutes, and explicitly says if the destination changed, e.g. "Detour changes
+   destination from Hospital B to Hospital A".
 
-8. **How does your time mode work?**
-   Time (hours) = distance_km × traffic_factor / speed_kmh. Traffic factor ≥ 1
-   slows a road. The UI converts hours to minutes for display.
+7. **How did you represent the graph in memory?**
+   An adjacency list: `Graph.nodes` maps a name to (x, y, is_hospital) and
+   `Graph.adj[u]` maps each neighbour `v` to (distance_km, traffic_factor,
+   speed_kmh).
 
-9. **Difference between Dijkstra and A\*?**
-   Dijkstra expands nodes by cost so far `g(n)`; A* expands by `f(n)=g(n)+h(n)`
-   where h is an estimate to the goal. With an admissible Euclidean h, A* is
-   still optimal but explores fewer nodes.
+8. **Why use an adjacency list rather than a matrix?**
+   Road networks are sparse. A list uses O(V+E) memory and visits only existing
+   roads; a matrix always uses O(V²).
 
-10. **What makes the A* heuristic admissible?**
-    Straight-line distance is never greater than any real route. In time mode
-    we divide by the fastest effective road speed, so h never exceeds the true
-    remaining time. Therefore A* never overestimates.
+9. **Why is Dijkstra suitable here?**
+   All weights (km or time) are non-negative. With a min-heap it runs in
+   O((V+E) log V) and settles each node once.
 
-11. **When would you use Bellman-Ford instead of Dijkstra?**
-    When edges can be negative (e.g. toll rebates) or when we must detect a
-    negative cycle. It costs O(V·E), so it is slower.
+10. **Why does Dijkstra fail with negative weights?**
+    Once a node is settled its cost is assumed final. A later negative edge
+    could reduce it, breaking that assumption.
 
-12. **Why is Floyd-Warshall skipped in map mode?**
-    It is O(V³) time and O(V²) space. A city map can have thousands of nodes,
-    so it would be far too slow; we limit it to about 200 nodes.
+11. **Heap vs array in Dijkstra?**
+    Heap extract-min/insert are O(log V) → O((V+E) log V). Scanning an array is
+    O(V) per extraction → O(V²).
 
-13. **How did you find the nearest hospital efficiently?**
-    One Dijkstra run from the ambulance with no fixed target, then take the
-    smallest final distance among hospital nodes — not one run per hospital.
+12. **How do you handle stale heap entries?**
+    A `visited` set: a second pop of the same node is skipped. Dijkstra also
+    stops early when the target is settled in the point-to-point version.
 
-14. **How do you handle a blocked road?**
-    Each road is stored once as `frozenset({u,v})`. Selected roads are skipped
-    by all algorithms, which then recompute a detour; if nothing remains, we
-    display "Destination is unreachable".
+13. **Difference between Dijkstra and A\*?**
+    Dijkstra orders by cost so far `g(n)`; A* orders by `f(n)=g(n)+h(n)` with a
+    Euclidean lower bound. With an admissible h it is still optimal but expands
+    fewer nodes.
 
-15. **How did you convert map data into a graph?**
-    OSMnx downloads the drivable network. We walk its nodes/edges, store node
-    lat/lon plus local x/y in km, convert OSM `length` (metres) to km, read
-    `maxspeed` (with a 50 km/h fallback), and build our own adjacency list.
-    Hospitals come from `amenity=hospital` and are snapped to road nodes;
-    Nominatim geocodes the typed start place. No OSM shortest-path function is
-    used — only our own Dijkstra/Bellman-Ford/A*.
+14. **What makes the A* heuristic admissible?**
+    A straight line is never longer than a real route. In time mode we divide
+    by the fastest effective road speed, so h never overestimates.
 
-16. **(Bonus) How do you know your algorithms are correct?**
-    `tests.py` checks that Dijkstra, Bellman-Ford, A* and Floyd-Warshall return
-    the same cost on the same graph (in both distance and time modes), that
-    paths start and end correctly, that blocking works, and that an
-    unreachable node returns infinity with no exception.
+15. **When would you use Bellman-Ford instead?**
+    When edges can be negative (toll rebates) or a negative cycle must be
+    detected. It costs O(V·E), so it is only a supporting comparison here.
 
-17. **(Bonus) What did the experiments show?**
-    Dijkstra and A* scale close to O((V+E) log V); Bellman-Ford grows roughly
-    with V·E; Floyd-Warshall grows cubically (seconds at 200 nodes). Charts and
-    CSV are saved in `report/`.
+16. **Why is Floyd-Warshall skipped for live maps?**
+    O(V³) time and O(V²) space; a real road network has thousands of nodes. We
+    cap it at 200 nodes and keep it in the comparison tab only.
+
+17. **How did you convert map data into a graph?**
+    OSMnx downloads the drivable network; we store lat/lon plus local x/y in km,
+    convert OSM length (metres) to km, read `maxspeed` (fallback 50 km/h) and
+    build our own adjacency list. Hospitals come from `amenity=hospital` and the
+    ambulance start is geocoded with Nominatim and snapped to the nearest node.
+    No OSM shortest-path function is used.
+
+18. **How do you verify the nearest-hospital result is correct?**
+    `tests.py` compares it with the minimum cost obtained by separate Dijkstra
+    runs to each hospital (both modes), checks a blocked-road detour avoids the
+    closed road and costs no less, and checks all algorithms agree on cost.
+
+19. **What did the experiments show?**
+    Dijkstra and A* scale close to O((V+E) log V), Bellman-Ford grows roughly
+    with V·E and Floyd-Warshall grows cubically. Charts and CSV are in
+    `report/`.
+
+20. **What sample data did you use?**
+    A built-in 18-location city with 33 roads and 3 hospitals, starting at
+    *Ambulance Station*. Distances are straight-line km; traffic factors are
+    1.0–1.6. The same data is in `sample_data/nodes.csv` and `edges.csv`.

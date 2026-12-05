@@ -1,9 +1,15 @@
 # Intelligent Ambulance Navigation and Route Optimization System
 
-A DAA minor project that models a city as a weighted graph and finds the best
-ambulance route to a hospital using **hand-written** shortest-path algorithms.
-No `networkx` shortest-path function is used; `networkx` is used only to draw
-the graph, and `heapq` provides the priority queue for Dijkstra/A*.
+A DAA minor project whose **primary goal** is to send an ambulance to the
+**nearest hospital** as quickly as possible. It models a city as a weighted
+graph and answers this with a single Dijkstra search from the ambulance's
+current location. All shortest-path algorithms are **hand-written** —
+`networkx` is used only to draw the graph, and `heapq` provides the priority
+queue for Dijkstra/A*.
+
+Everything else (algorithm comparison, benchmarks, theory, sample-data
+explanation) is supporting analysis of that main decision. The first tab,
+**Emergency Dispatch**, is the only tab a user needs for the core task.
 
 ## 1. Run it
 
@@ -52,11 +58,11 @@ URL and check for HTTP 200.
 
 | File | Purpose |
 | --- | --- |
-| `app.py` | Streamlit UI: title/home page with the team details, sidebar controls and five tabs (Route Finder, Algorithm Comparison, Performance Analysis, Complexity and Theory, **About & Sample Data**). The last tab explains what was built, shows the 18-location sample dataset and a worked route example. |
+| `app.py` | Streamlit UI: title/home page with the team details, a Data Source sidebar and five tabs. The first tab, **Emergency Dispatch**, is the primary flow: ambulance location, time/distance toggle, *Find Nearest Hospital*, block-a-road control, highlighted route, ranked hospital table and detour comparison. Following tabs provide supporting analysis. |
 | `algorithms.py` | Dijkstra (min-heap), Bellman-Ford, A* (Euclidean heuristic), Floyd-Warshall, nearest-hospital, dispatcher and complexity text. Each returns `path`, `cost`, `nodes_explored`, `found`, `distances`. |
 | `graph_utils.py` | Our own `Graph` class (adjacency list), sample city (18 nodes), random graph generator, table validation, CSV templates, OSM-to-graph conversion, geocoding/snapping and drawing helpers. |
 | `benchmark.py` | Timing experiments with `time.perf_counter()`, averaged over several runs; writes `report/benchmark_results.csv` and three PNGs in `report/images/`. |
-| `tests.py` | `unittest` cases: all algorithms agree on cost (distance and time), valid path reconstruction, nearest hospital, blocked roads, and an unreachable node. |
+| `tests.py` | `unittest` cases: all algorithms agree on cost, valid paths, nearest hospital equals the minimum over individual hospital paths, blocked-road detour, and an unreachable node. |
 | `sample_data/nodes.csv`, `sample_data/edges.csv` | Example CSV files in the documented format; also downloadable as templates from the UI. |
 | `report/report_draft.md` | Full project report draft. |
 | `report/presentation_outline.md` | 10-12 slide outline with speaker notes. |
@@ -97,9 +103,9 @@ The same validation rules apply. Real example files live in `sample_data/`.
 - `osmnx` downloads the drivable network; `graph_utils.osm_to_graph()` converts
   it into **our own** adjacency list: length in km, speed from the OSM
   `maxspeed` tag (fallback 50 km/h), and lat/lon kept for drawing.
-- Hospitals (`amenity=hospital`) are fetched with OSMnx and shown in the
-  destination dropdown. The ambulance start can be typed (geocoded with
-  `geopy` Nominatim) or chosen from the loaded nodes, then snapped to the
+- Hospitals (`amenity=hospital`) are fetched with OSMnx and automatically
+  ranked in **Emergency Dispatch**. The ambulance location is selected there;
+  a typed start place is geocoded with `geopy` Nominatim and snapped to the
   nearest road node.
 - Dijkstra, Bellman-Ford and A* run on this converted graph; Floyd-Warshall is
   skipped because it is O(V³). The route is drawn with `folium` through
@@ -113,10 +119,12 @@ The same validation rules apply. Real example files live in `sample_data/`.
 - **Shortest distance:** edge weight = `distance_km`.
 - **Fastest time:** travel time in hours = `distance_km × traffic_factor /
   speed_kmh`; traffic_factor ≥ 1 means congestion. Displayed cost is minutes.
-- A road can be blocked from the sidebar; all algorithms then skip that road
-  and a detour is recomputed. Selecting **Nearest hospital** runs a single
-  Dijkstra from the ambulance and compares the final distances of all
-  hospitals.
+- **Primary flow:** Emergency Dispatch runs a single Dijkstra from the
+  ambulance, takes the minimum final cost among all hospital nodes, and shows
+  a ranked table of every hospital.
+- A road can be blocked in Emergency Dispatch; the app then shows the original
+  route, the detour, the extra km/minutes, and explicitly says if the nearest
+  hospital changed.
 
 ## 5. Algorithms at a glance
 
@@ -126,3 +134,13 @@ The same validation rules apply. Real example files live in `sample_data/`.
 | Bellman-Ford | O(V·E) | O(V) | Comparison; handles negative edges |
 | A* | O((V+E) log V), often fewer nodes | O(V) | Comparison; Euclidean heuristic |
 | Floyd-Warshall | O(V³) | O(V²) | All-pairs comparison, small graphs only |
+
+## 6. Tabs in the UI (in order)
+
+1. **🚨 Emergency Dispatch (primary)** — ambulance location, time/distance
+   toggle, *Find Nearest Hospital*, block/unblock a road, big "Go to: …"
+   answer, highlighted route, ranked table of all hospitals and detour details.
+2. **⚖️ Algorithm Comparison** — supporting comparison of all four algorithms.
+3. **📈 Performance Analysis** — supporting runtime experiment and CSV download.
+4. **📚 Complexity and Theory** — pseudocode and complexity tables.
+5. **ℹ️ About & Sample Data** — what we built, the sample dataset and team.

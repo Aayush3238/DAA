@@ -6,50 +6,57 @@
 
 ## 1. Abstract
 
-Emergency response depends on reaching a hospital in the least possible time.
-This project models a city as a weighted graph: locations (including hospitals
-and the ambulance station) are vertices and roads are edges with a distance in
-kilometres and a traffic factor. Four shortest-path algorithms were implemented
-from scratch — Dijkstra with a binary min-heap, Bellman-Ford, A* with a
-Euclidean heuristic and Floyd-Warshall — and each returns the path, total cost
-and the number of nodes explored. A single Dijkstra run also finds the nearest
-hospital, and a user-selected road can be blocked to force a detour. The system
-accepts data in three ways: an editable manual table, CSV upload, or a live
-OpenStreetMap road network converted into our own adjacency-list structure. A
-Streamlit interface draws the route, compares all algorithms and runs scaling
-experiments. Results show Dijkstra is the best general choice for non-negative
-road costs, A* explores far fewer nodes, Bellman-Ford is slower but handles
-negative weights, and Floyd-Warshall becomes impractical beyond a few hundred
-nodes.
+Emergency response depends on choosing the **nearest hospital** and reaching
+it in the least possible time. This project's primary feature answers exactly
+that question: from the ambulance's current location, a single Dijkstra search
+over a weighted city graph ranks every hospital and sends the ambulance to the
+best one. Locations are vertices; roads are edges carrying distance in km and a
+traffic factor. If a road is blocked, the same search is rerun and the app
+shows the original route, the detour, the extra distance/time and any change
+of destination. Supporting analysis is provided by three more hand-written
+shortest-path algorithms — Bellman-Ford, A* and Floyd-Warshall — together with
+runtime experiments and complexity theory. Data can come from an editable
+table, CSV upload or a live OpenStreetMap network converted into our own
+adjacency-list structure. The Streamlit interface puts the dispatch flow in
+the very first tab; the remaining tabs explain and validate the decision.
+Results show Dijkstra is the best general choice for non-negative road costs,
+A* explores far fewer nodes, Bellman-Ford is slower but handles negative
+weights, and Floyd-Warshall is impractical beyond a few hundred nodes.
 
 ## 2. Problem Statement
 
-Given a set of city locations connected by roads, each with a length and a
-traffic multiplier, find:
+Given the ambulance's current location and a city road network (edges with a
+length in km and a traffic multiplier), the **primary problem** is:
 
-1. the shortest (minimum total km) route from the ambulance to a chosen
-   hospital;
-2. the fastest route when travel time = distance × traffic factor / speed;
-3. the nearest hospital without running a separate search for every hospital;
-4. an alternative route after a road is blocked;
-5. a comparison of hand-written shortest-path algorithms by cost, work done
-   (nodes explored) and measured runtime as the graph grows.
+1. find the **nearest hospital** in one Dijkstra run, optimising either
+   *fastest time* (default) or *shortest distance*;
+2. display the chosen hospital, the full route, its distance and its estimated
+   time, and rank all other hospitals so the choice is explainable;
+3. when a road is blocked, recompute and report the detour, the extra
+   distance/time and any change of destination.
 
-The core algorithms must be implemented manually; library shortest-path
-routines may not be used.
+Supporting questions answered in the remaining tabs are:
+
+4. Do Bellman-Ford, A* and Floyd-Warshall give the same cost on the same graph?
+5. How does measured runtime grow with graph size, and does theory predict it?
+
+All core shortest-path algorithms must be implemented manually; library
+shortest-path routines may not be used.
 
 ## 3. Objectives
 
-- Build a graph data model where nodes carry coordinates and hospital flags,
-  and edges carry distance and traffic information.
-- Implement Dijkstra (priority queue via `heapq`), Bellman-Ford, A* and
-  Floyd-Warshall manually and verify they agree on the same graph.
-- Support three data sources: manual entry, CSV files and downloadable OSM map
-  data, converting all of them into the same internal graph structure.
-- Provide a clean UI that visualises the route and highlights the algorithms'
-  theoretical and practical behaviour.
-- Measure runtime experimentally for graph sizes 10 to 1000 and explain the
-  observed growth using complexity analysis.
+- **Primary:** from the ambulance location, run one Dijkstra search and send it
+  to the nearest hospital by time (default) or distance, with a ranked list of
+  all hospitals and a clearly marked route.
+- **Primary:** handle a blocked road by recomputing the route and explaining the
+  detour and any change of destination.
+- Build a graph data model where nodes carry coordinates and hospital flags and
+  edges carry distance, traffic and speed; support manual entry, CSV and OSM
+  map data in the same structure.
+- **Supporting:** implement Bellman-Ford, A* and Floyd-Warshall manually and
+  verify they agree with Dijkstra on the same graph.
+- **Supporting:** measure runtime for 10–1000 nodes and explain growth with
+  complexity analysis.
 
 ## 4. Real-world Relevance
 
@@ -139,7 +146,7 @@ Bellman-Ford and A* are used here; Floyd-Warshall is skipped.
 | --- | --- |
 | `graph_utils.py` | Own `Graph` class, sample city, random generator, validation, CSV templates, OSM conversion, geocoding/snapping, drawing helpers. |
 | `algorithms.py` | All shortest-path logic, nearest hospital, result format, complexity metadata. |
-| `app.py` | Streamlit sidebar and four tabs; measures execution time with `time.perf_counter()`. |
+| `app.py` | Title page, Data Source sidebar and five tabs; the first tab (**Emergency Dispatch**) is the primary nearest-hospital flow, and the rest are supporting analysis. Timings use `time.perf_counter()`. |
 | `benchmark.py` | Scalability experiments and report asset generation. |
 | `tests.py` | Correctness checks. |
 
@@ -211,9 +218,11 @@ for k in vertices:
 ```
 
 ### 7.5 Extras
-- **Nearest hospital:** run Dijkstra once from the ambulance with no target,
-  then take the minimum final distance among hospital nodes — O((V+E) log V)
-  instead of one search per hospital.
+- **Nearest hospital (primary):** run Dijkstra once from the ambulance with no
+  fixed target, take the minimum final cost among hospital nodes, and rank all
+  hospitals from that same result — O((V+E) log V) instead of one search per
+  hospital. With a blocked road, rerun and compare the original and detour
+  routes; if the chosen hospital changes, say so explicitly.
 - **Blocked road:** the blocked pair is stored as a canonical `frozenset{u,v}`;
   every algorithm skips it, producing a detour or a clear "unreachable" result.
 
@@ -244,15 +253,26 @@ Nodes explored: Dijkstra 17, Bellman-Ford 17, A* 7, Floyd-Warshall 18
 
 All four algorithms report **18.79 km**; A* explores the fewest nodes.
 
-Input: same source, destination = *Nearest hospital*, mode *distance*.
+**Primary flow — Emergency Dispatch**, ambulance at `Ambulance Station`, mode
+*distance* (the UI default is *fastest time*):
 
 ```
-Route : Ambulance Station → Station Road → Bus Stand → Hospital A
-Cost  : 11.09 km   (nearest hospital: Hospital A)
+Go to  : Hospital A
+Route  : Ambulance Station → Station Road → Bus Stand → Hospital A
+Cost   : 11.09 km
 ```
 
-Blocking `Ambulance Station ↔ Station Road` makes the algorithms recompute a
-detour; blocking every road out of the source produces the message
+The ranked table (all hospitals from the same single Dijkstra run) is:
+
+| Hospital | Distance (km) | Time (min) | Route |
+| --- | --- | --- | --- |
+| Hospital A (chosen) | 11.09 | 14.7 | Station → Station Road → Bus Stand → Hospital A |
+| Hospital B | 14.10 | 16.9 | Station → Station Road → Hospital B |
+| Hospital C | 13.03 | 15.6 | Station → Residential Area → Lake View → Hospital C |
+
+Blocking `Ambulance Station ↔ Station Road` makes the app show the original
+route, the detour and the extra km/minutes, and states explicitly if the
+nearest hospital changes. Blocking every road out of the source produces
 "Destination is unreachable (roads may be blocked)" without crashing.
 
 The graph and highlighted route are saved in
@@ -303,8 +323,10 @@ Charts:
 
 ## 12. Conclusion
 
-The project successfully demonstrates how graph algorithms solve a realistic
-emergency-routing problem. Dijkstra with a heap is the most dependable choice
+The project successfully solves its primary problem: sending an ambulance to
+the nearest hospital from one Dijkstra run, with an explainable ranking of all
+hospitals and a detour report when a road is closed. Dijkstra with a heap is
+the most dependable choice
 for non-negative road weights; A* is preferable when coordinates are available
 because it reaches the same answer while exploring fewer nodes; Bellman-Ford is
 the theoretical fallback for negative edges; Floyd-Warshall is useful only for
@@ -321,8 +343,8 @@ city map.
 - One-way streets are simplified to two-way roads so that a blocked road has a
   single canonical identity.
 - Traffic factors are static; A*'s heuristic assumes coordinate units are km.
-- Only a single ambulance and a single destination are routed at a time in the
-  Route Finder tab.
+- Emergency Dispatch handles one ambulance at a time; it picks the best
+  hospital automatically rather than letting the user choose a destination.
 
 **Future Scope**
 

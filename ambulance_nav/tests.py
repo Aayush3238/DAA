@@ -5,8 +5,8 @@ Simple unittest suite (standard library, no extra dependency).
 
 Run with:  python -m unittest tests -v
 It checks that every algorithm agrees on the shortest cost, that the nearest
-hospital works, that blocking a road forces a detour, and that an unreachable
-destination is handled without crashing.
+hospital matches the best individual hospital path, that blocking a road
+forces a detour, and that an unreachable destination is handled safely.
 """
 
 import math
@@ -67,6 +67,34 @@ class ShortestPathTests(unittest.TestCase):
         # It must be no worse than any other hospital reached from the same run.
         for h in self.g.hospitals:
             self.assertLessEqual(result["cost"], result["distances"][h] + 1e-9)
+
+    def test_nearest_hospital_matches_minimum_of_individual_paths(self):
+        """The single-run result must equal the best individual Dijkstra run."""
+        for mode in ("distance", "time"):
+            individual = {
+                h: dijkstra(self.g, self.source, h, mode)["cost"]
+                for h in self.g.hospitals
+            }
+            expected_hospital = min(individual, key=individual.get)
+            result = nearest_hospital(self.g, self.source, mode)
+            self.assertTrue(result["found"])
+            self.assertEqual(result["path"][-1], expected_hospital)
+            self.assertAlmostEqual(
+                result["cost"], individual[expected_hospital], places=9
+            )
+
+    def test_blocked_road_detour(self):
+        """Blocking a road used by the best route forces a valid detour."""
+        original = nearest_hospital(self.g, self.source)
+        blocked_edge = frozenset((original["path"][0], original["path"][1]))
+        detour = nearest_hospital(self.g, self.source, blocked={blocked_edge})
+        self.assertTrue(detour["found"])
+        self.assertGreaterEqual(detour["cost"], original["cost"] - 1e-9)
+        used_edges = {
+            frozenset((u, v)) for u, v in zip(detour["path"], detour["path"][1:])
+        }
+        self.assertNotIn(blocked_edge, used_edges)  # detour avoids the closure
+        self.assertIn(detour["path"][-1], self.g.hospitals)
 
     def test_blocked_road_forces_detour_or_unreachable(self):
         # Block every road out of the source: destination becomes unreachable.
