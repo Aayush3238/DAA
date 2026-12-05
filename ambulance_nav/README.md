@@ -27,11 +27,32 @@ Generate the report tables and charts from scratch:
 python benchmark.py
 ```
 
+## 1b. Deploying on Render (health endpoint)
+
+`serve.py` starts the same app and adds `GET /health` (and `/healthz`), which
+returns `{"status": "ok", "service": "ambulance-nav"}` with HTTP 200.
+
+```bash
+python serve.py          # Render supplies PORT; locally defaults to 8501
+curl http://localhost:8501/health
+```
+
+In the Render dashboard (or with the included `render.yaml`):
+
+- **Build command:** `pip install -r requirements.txt`
+- **Start command:** `python serve.py`
+- **Health Check Path:** `/health`
+
+Render probes that path every few seconds. The probes are inbound HTTP GETs,
+which keep a Free web service from spinning down after 15 idle minutes. If you
+also use an external uptime monitor (e.g. UptimeRobot), point it at the same
+URL and check for HTTP 200.
+
 ## 2. What is in each file
 
 | File | Purpose |
 | --- | --- |
-| `app.py` | Streamlit UI: sidebar controls and four tabs (Route Finder, Algorithm Comparison, Performance Analysis, Complexity and Theory). |
+| `app.py` | Streamlit UI: title/home page with the team details, sidebar controls and five tabs (Route Finder, Algorithm Comparison, Performance Analysis, Complexity and Theory, **About & Sample Data**). The last tab explains what was built, shows the 18-location sample dataset and a worked route example. |
 | `algorithms.py` | Dijkstra (min-heap), Bellman-Ford, A* (Euclidean heuristic), Floyd-Warshall, nearest-hospital, dispatcher and complexity text. Each returns `path`, `cost`, `nodes_explored`, `found`, `distances`. |
 | `graph_utils.py` | Our own `Graph` class (adjacency list), sample city (18 nodes), random graph generator, table validation, CSV templates, OSM-to-graph conversion, geocoding/snapping and drawing helpers. |
 | `benchmark.py` | Timing experiments with `time.perf_counter()`, averaged over several runs; writes `report/benchmark_results.csv` and three PNGs in `report/images/`. |

@@ -1,0 +1,13 @@
+# Optional Render Blueprint for the ambulance navigation app.
+# Create a new Blueprint in Render and point it at this repository.
+services:
+  - type: web
+    name: ambulance-nav-daa
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python serve.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"

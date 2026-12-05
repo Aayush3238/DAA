@@ -86,6 +86,12 @@ APP_CSS = """
     background: #f1f5f9; color: #475569; border-radius: 999px;
     padding: 0.28rem 0.7rem; font-size: 0.8rem; font-weight: 600;
   }
+  .home-foot { color: #8492a6; font-size: 0.82rem; margin-top: 1rem; }
+  .info-box {
+    background: #f8fbff; border: 1px solid #dce8f7; border-left: 4px solid #0b3d91;
+    border-radius: 10px; padding: 0.9rem 1.1rem; margin: 0.8rem 0 1rem;
+    color: #334155; line-height: 1.6;
+  }
   .stMetric {
     background: #fff; border: 1px solid #e3e8f0; border-radius: 12px;
     padding: 0.6rem 0.8rem; box-shadow: 0 3px 12px rgba(15, 40, 80, 0.05);
@@ -148,16 +154,30 @@ def render_home() -> None:
           <span class="chip">Nearest hospital</span>
           <span class="chip">Blocked-road detours</span>
         </div>
+        <p class="home-foot">DAA project · Python + Streamlit · Algorithms written from scratch</p>
         """,
         unsafe_allow_html=True,
     )
+
+    with st.expander("What did we build? (quick overview)"):
+        st.markdown(
+            "- **Model:** a city as a graph — locations are nodes, roads are "
+            "weighted edges (distance in km + traffic factor).\n"
+            "- **Algorithms:** Dijkstra with a heap, Bellman-Ford, A* and "
+            "Floyd-Warshall, all implemented by hand.\n"
+            "- **Extras:** nearest hospital in one search, blocked-road detours, "
+            "and live OpenStreetMap input.\n"
+            "- **Sample data:** an 18-location city with 33 roads and 3 "
+            "hospitals, also available as CSV files in `sample_data/`.\n"
+            "- **After entering:** use the *About & Sample Data* tab for a full "
+            "walkthrough of the dataset and results."
+        )
 
     left, middle, right = st.columns([1, 2, 1])
     with middle:
         if st.button("Go ahead & test the website →", type="primary", width="stretch"):
             st.session_state["page"] = "app"
             st.rerun()
-    st.caption("DAA project · Built with Python and Streamlit")
 
 
 st.markdown(APP_CSS, unsafe_allow_html=True)
@@ -167,10 +187,21 @@ if st.session_state.get("page", "home") == "home":
 
 st.markdown("### 🚑 Project Workspace")
 st.caption(
-    "DAA project · AAyush Kumar (08514802724), Aryan Agrawal (08714802724), "
+    "DAA project · Aayush Kumar (08514802724), Aryan Agrawal (08714802724), "
     "Yashasvi Saroha (09614802724)"
 )
 st.divider()
+
+with st.expander("How to use this app (30-second guide)"):
+    st.markdown(
+        "1. Pick a **Data Source** in the sidebar: editable manual tables, CSV "
+        "upload, or a live OpenStreetMap area.\n"
+        "2. Choose the **start**, the **destination** (or *Nearest hospital*), "
+        "an **algorithm** and whether to optimise distance or time.\n"
+        "3. Optionally **block a road** to see the ambulance take a detour.\n"
+        "4. Open the **About & Sample Data** tab to see exactly which locations "
+        "and roads were used and how the costs are calculated."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -441,11 +472,12 @@ else:
 # ---------------------------------------------------------------------------
 # Tabs
 # ---------------------------------------------------------------------------
-tab1, tab2, tab3, tab4 = st.tabs([
-    "Route Finder",
-    "Algorithm Comparison",
-    "Performance Analysis",
-    "Complexity and Theory",
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    "🧭 Route Finder",
+    "⚖️ Algorithm Comparison",
+    "📈 Performance Analysis",
+    "📚 Complexity and Theory",
+    "ℹ️ About & Sample Data",
 ])
 
 
@@ -611,4 +643,92 @@ with tab4:
         "- **Nearest hospital** needs only one Dijkstra run: read the final "
         "distances of all hospital nodes and take the minimum, instead of "
         "running Dijkstra once per hospital."
+    )
+
+
+# ------------------------------- Tab 5 -------------------------------------
+with tab5:
+    st.header("About the Project & Sample Data")
+    st.markdown(
+        """
+        <div class="info-box">
+          <strong>In one line:</strong> we turn a city into a weighted graph and
+          find the best ambulance route with shortest-path algorithms written by
+          hand. This tab explains the work, the data and how to read the numbers.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.subheader("1. What we did")
+    st.markdown(
+        "- **`graph_utils.py`** builds and validates the graph: nodes are places "
+        "(with x/y in km and a hospital flag), edges are roads (distance in km, "
+        "traffic factor and base speed).\n"
+        "- **`algorithms.py`** implements Dijkstra (min-heap), Bellman-Ford, A* "
+        "(Euclidean heuristic) and Floyd-Warshall manually — no library "
+        "shortest-path function is used. It also finds the nearest hospital in "
+        "one Dijkstra run and recomputes around blocked roads.\n"
+        "- **`app.py`** provides the sidebar and five tabs; it measures runtime "
+        "with `time.perf_counter()`.\n"
+        "- **`benchmark.py`** runs the timing experiment from 10 to 1000 nodes "
+        "and saves the CSV and PNG charts used in the report.\n"
+        "- **`tests.py`** checks that all four algorithms agree on the same "
+        "optimal cost and that unreachable locations are handled safely."
+    )
+
+    st.subheader("2. Sample city data used in the demo")
+    demo_graph = sample_city()
+    demo_nodes, demo_edges = graph_to_tables(demo_graph)
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Locations", len(demo_nodes))
+    c2.metric("Roads", len(demo_edges))
+    c3.metric("Hospitals", len(demo_graph.hospitals))
+    c4.metric("Default speed", "50 km/h")
+    st.caption(
+        "Each road distance is the straight-line distance between its two "
+        "locations, rounded to 2 decimals. Traffic factors (1.0–1.6) make "
+        "congested roads slower in *Fastest time* mode. The same data is in "
+        "`sample_data/nodes.csv` and `sample_data/edges.csv`."
+    )
+    st.dataframe(demo_nodes, width="stretch")
+    with st.expander("Show all 33 roads (distance_km, traffic_factor)"):
+        st.dataframe(demo_edges, width="stretch")
+
+    st.subheader("3. Worked example")
+    demo_result = dijkstra(demo_graph, demo_graph.start_node, "Mall")
+    st.code(
+        " → ".join(demo_result["path"])
+        + f"\nCost: {demo_result['cost']:.2f} km | "
+        + f"Nodes explored: {demo_result['nodes_explored']} | "
+        + f"Algorithm: Dijkstra",
+        language="text",
+    )
+    st.caption(
+        "Travel time (hours) = distance_km × traffic_factor / speed_kmh, so the "
+        "time-minimising route can differ from the km-minimising route. A road "
+        "blocked in the sidebar is skipped by every algorithm."
+    )
+
+    st.subheader("4. Other input options")
+    st.markdown(
+        "- **CSV upload:** `nodes.csv` (`name,x,y,is_hospital`) and `edges.csv` "
+        "(`from,to,distance_km,traffic_factor`); templates are downloadable in "
+        "the sidebar.\n"
+        "- **Real map:** place + radius → OSMnx drivable roads converted into "
+        "our own graph; OSM `maxspeed` gives speed (fallback 50 km/h) and "
+        "hospitals come from `amenity=hospital`.\n"
+        "- **Manual entry:** edit the two tables directly; invalid distances, "
+        "unknown names or duplicates are reported immediately."
+    )
+
+    st.subheader("5. Team")
+    st.table(
+        pd.DataFrame(
+            [
+                {"Name": "Aayush Kumar", "Enrollment No.": "08514802724"},
+                {"Name": "Aryan Agrawal", "Enrollment No.": "08714802724"},
+                {"Name": "Yashasvi Saroha", "Enrollment No.": "09614802724"},
+            ]
+        )
     )
